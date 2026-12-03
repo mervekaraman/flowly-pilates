@@ -411,7 +411,7 @@ a.booking-list-row:hover h2{text-decoration:underline;text-underline-offset:4px}
 .date-strip{display:flex;gap:8px;margin:26px 0 6px;padding-bottom:4px;overflow-x:auto;scrollbar-width:none}
 .date-strip::-webkit-scrollbar{display:none}
 .date-strip a{flex:none;min-width:74px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 8px 9px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:border-color .2s,background .2s}
-.date-strip a:hover{border-color:rgba(29,27,27,.3)}
+@media(hover:hover){.date-strip a:hover{border-color:rgba(29,27,27,.3)}}
 .date-strip span,.date-strip small{color:var(--muted);font-size:12px}
 .date-strip strong{font-size:22px;font-weight:500;line-height:1.15}
 .date-strip em{margin-top:5px;color:var(--moss);font-size:11px;font-style:normal;font-weight:500}
@@ -422,7 +422,7 @@ a.booking-list-row:hover h2{text-decoration:underline;text-underline-offset:4px}
 .list-day{margin:18px 0 2px;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
 .lesson-list{border-top:1px solid var(--line)}
 .lesson-row{display:grid;grid-template-columns:64px 1fr auto 18px;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--line)}
-.lesson-row:hover .lesson-main>strong{text-decoration:underline;text-underline-offset:3px}
+@media(hover:hover){.lesson-row:hover .lesson-main>strong{text-decoration:underline;text-underline-offset:3px}}
 .lesson-time strong{display:block;font-size:20px;font-weight:600}
 .lesson-time span{color:var(--muted);font-size:13px}
 .lesson-main strong{display:block;font-size:16px}

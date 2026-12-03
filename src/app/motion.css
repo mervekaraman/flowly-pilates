@@ -39,14 +39,10 @@
 :root[data-nav="pop"]::view-transition-old(*){animation:160ms ease-in both vt-fade-out}
 :root[data-nav="pop"]::view-transition-new(*){animation:300ms ease-out both vt-fade-in}
 
-/* Schedule: another day's lessons slide in from the side of that day. */
-::view-transition-group(day-lessons){animation-duration:var(--vt-move);animation-timing-function:var(--ease-out)}
-::view-transition-old(.day-next){--vt-x:-28px;animation:180ms ease-in both vt-fade-out,var(--vt-move) var(--ease-out) both vt-slide-to}
-::view-transition-new(.day-next){--vt-x:32px;animation:340ms ease-out 80ms both vt-fade-in,var(--vt-move) var(--ease-out) both vt-slide-from}
-::view-transition-old(.day-prev){--vt-x:28px;animation:180ms ease-in both vt-fade-out,var(--vt-move) var(--ease-out) both vt-slide-to}
-::view-transition-new(.day-prev){--vt-x:-32px;animation:340ms ease-out 80ms both vt-fade-in,var(--vt-move) var(--ease-out) both vt-slide-from}
-::view-transition-old(.day-fade){animation:180ms ease-in both vt-fade-out}
-::view-transition-new(.day-fade){animation:340ms ease-out 60ms both vt-fade-in}
+/* Schedule: another day's lessons fade in in place (a plain CSS animation, nothing lingers on top). */
+.day-lessons{min-width:0}
+.day-lessons.is-new{animation:day-in .3s var(--ease-out) both}
+@keyframes day-in{from{opacity:0;translate:0 6px}}
 
 @keyframes vt-fade-in{from{opacity:0}}
 @keyframes vt-fade-out{to{opacity:0}}
@@ -57,9 +53,9 @@
 .flowly-button:active,.welcome-primary:active,.welcome-secondary:active,.home-cta:active{transform:scale(.98)}
 .welcome-primary,.welcome-secondary,.home-cta{transition:transform .2s var(--ease-out),background .2s,color .2s}
 .lesson-row{transition:transform .25s var(--ease-out),background .25s}
-.lesson-row:active{transform:scale(.985)}
+.lesson-row:active{transform:scale(.985);transition-delay:.1s}
 .date-strip a{transition:background .3s var(--ease-out),color .3s,border-color .3s,transform .25s var(--ease-out)}
-.date-strip a:active{transform:scale(.95)}
+.date-strip a:active{transform:scale(.95);transition-delay:.1s}
 .flowly-bottom-nav a{transition:color .25s}
 .flowly-bottom-nav a .nav-icon{transition:transform .3s var(--ease-out)}
 .flowly-bottom-nav a:active .nav-icon{transform:scale(.88)}
@@ -84,5 +80,5 @@ details[open] .faq-answer{animation:soft-rise .45s var(--ease-out) both}
 @media(prefers-reduced-motion:reduce){
   ::view-transition-old(*),::view-transition-new(*),::view-transition-group(*){animation-duration:0s!important;animation-delay:0s!important}
   details::details-content{transition:none}
-  .gallery-viewer,.gallery-viewer>img,details[open] .faq-answer{animation:none}
+  .gallery-viewer,.gallery-viewer>img,details[open] .faq-answer,.day-lessons.is-new{animation:none}
 }

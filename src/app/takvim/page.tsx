@@ -44,7 +44,6 @@ export default async function MemberCalendarPage({ searchParams }: PageProps<"/t
   const lead = (atStudioTime(first, "12:00").getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
   const cells = Array.from({ length: Math.ceil((lead + daysInMonth) / 7) * 7 }, (_, index) => addDays(first, index - lead));
-  const towards = (day: string) => [day > selected ? "day-next" : "day-prev"];
 
   return <AppShell className="trainer-calendar-screen member-calendar-screen">
     <section>
@@ -52,15 +51,15 @@ export default async function MemberCalendarPage({ searchParams }: PageProps<"/t
       <div className="calendar-layout">
         <div className="calendar-card">
           <div className="calendar-month">
-            <Link href={`/takvim?ay=${shiftMonth(month, -1)}`} scroll={false} transitionTypes={["day-prev"]} aria-label="Önceki ay"><FlowlyIcon name="chevron-left" size={20}/></Link>
+            <Link href={`/takvim?ay=${shiftMonth(month, -1)}`} scroll={false} aria-label="Önceki ay"><FlowlyIcon name="chevron-left" size={20}/></Link>
             <strong>{formatMonthYear(atStudioTime(first, "12:00"))}</strong>
-            <Link href={`/takvim?ay=${shiftMonth(month, 1)}`} scroll={false} transitionTypes={["day-next"]} aria-label="Sonraki ay"><FlowlyIcon name="chevron-right" size={20}/></Link>
+            <Link href={`/takvim?ay=${shiftMonth(month, 1)}`} scroll={false} aria-label="Sonraki ay"><FlowlyIcon name="chevron-right" size={20}/></Link>
           </div>
           <div className="calendar-weekdays">{weekdays.map((day) => <span key={day}>{day}</span>)}</div>
           <div className="calendar-grid">{cells.map((day) => {
             const mine = myDays.has(day);
             const open = !mine && day >= today && lessonDays.has(day);
-            return <Link key={day} href={`/takvim?ay=${day.slice(0, 7)}&gun=${day}`} scroll={false} transitionTypes={towards(day)}
+            return <Link key={day} href={`/takvim?ay=${day.slice(0, 7)}&gun=${day}`} scroll={false}
               className={[day === selected && "is-selected", !day.startsWith(month) && "is-muted", day === today && "is-today", isSunday(day) && "is-closed"].filter(Boolean).join(" ")}
               aria-current={day === selected ? "date" : undefined} aria-label={`${formatDayLong(atStudioTime(day, "12:00"))}${mine ? ", rezervasyonun var" : open ? ", ders var" : ""}`}>
               {Number(day.slice(8))}{mine ? <i className="is-mine"/> : open && <i/>}

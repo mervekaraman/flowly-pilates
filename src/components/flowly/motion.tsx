@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, ViewTransition } from "react";
+import { useEffect, useState, ViewTransition } from "react";
 
 /*
  * Page motion. Every screen sits in one <PageMotion>; when a navigation swaps screens the browser
@@ -17,16 +17,19 @@ const page = { "nav-back": "page-back", "nav-tab": "page-tab", default: "page-fo
 export function PageMotion({ children }: { children: React.ReactNode }) {
   // Screens share the same frame, so React would update the old screen in place; keying by the path
   // makes a new screen a new element, which is what lets the exit and enter animations run.
-  // (Query changes such as another day in the schedule keep the key and animate with DayMotion.)
+  // (Query changes such as another day in the schedule keep the key; DayMotion handles those.)
   const pathname = usePathname();
   return <ViewTransition key={pathname} enter={page} exit={page} default="none">{children}</ViewTransition>;
 }
 
-/** The lessons of one day in the schedule; changing the day slides them in the direction of the new day. */
-const day = { "day-next": "day-next", "day-prev": "day-prev", default: "day-fade" };
-
-export function DayMotion({ day: key, children }: { day: string; children: React.ReactNode }) {
-  return <ViewTransition key={key} name="day-lessons" share={day} enter={day} exit={day} default="none">{children}</ViewTransition>;
+/**
+ * The lessons of one day in the schedule. Another day's lessons simply fade in where they belong.
+ * (This used to be a view transition: on iPhones the old day's picture lingered over the page that
+ * had already moved, so lessons seemed to overlap and vanish while switching days and scrolling.)
+ */
+export function DayMotion({ day, children }: { day: string; children: React.ReactNode }) {
+  const [firstDay] = useState(day);
+  return <div key={day} className={day === firstDay ? "day-lessons" : "day-lessons is-new"}>{children}</div>;
 }
 
 /**
