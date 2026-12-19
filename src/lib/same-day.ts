@@ -70,6 +70,20 @@ export async function sameWeekdayFixedSlot(db: Db, memberId: string, weekday: nu
   return row ?? null;
 }
 
+/**
+ * For the trainer's "add a member" list: every member's other waiting or confirmed class on the same
+ * studio day as `startsAt` (not this class), as memberId → start time. Adding stays allowed; it is a hint.
+ */
+export async function membersBusyThatDay(db: Db, startsAt: Date, exceptLessonId: string): Promise<Map<string, Date>> {
+  const [from, to] = dayRange(dayKey(startsAt));
+  const rows = await db.select({ memberId: bookings.memberId, startsAt: lessons.startsAt }).from(bookings).innerJoin(lessons, eq(lessons.id, bookings.lessonId))
+    .where(and(inArray(bookings.status, ["pending", "approved"]), eq(lessons.status, "published"), gte(lessons.startsAt, from), lt(lessons.startsAt, to), ne(lessons.id, exceptLessonId)))
+    .orderBy(lessons.startsAt);
+  const busy = new Map<string, Date>();
+  for (const row of rows) if (!busy.has(row.memberId)) busy.set(row.memberId, row.startsAt);
+  return busy;
+}
+
 /** Future days on which the member now holds two or more classes, e.g. after merging two accounts. */
 export async function doubleBookedDays(db: Db, memberId: string): Promise<string[]> {
   const rows = await db.select({ startsAt: lessons.startsAt }).from(bookings).innerJoin(lessons, eq(lessons.id, bookings.lessonId))

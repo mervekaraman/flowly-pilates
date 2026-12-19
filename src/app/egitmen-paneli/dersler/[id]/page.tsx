@@ -10,6 +10,8 @@ import { isFixedSlotTime, isFixedSlotWeekday, slotLabel, slotOf } from "@/lib/fi
 import { formatPhone } from "@/lib/forms";
 import { appUrl } from "@/lib/mail";
 import { getTrainerLesson, listMembers, listWaitlist } from "@/lib/queries";
+import { dayWord, membersBusyThatDay } from "@/lib/same-day";
+import { getDb } from "@/db";
 import { whatsappLink, whatsappMessage } from "@/lib/whatsapp";
 
 export const metadata = { title: "Ders listesi" };
@@ -24,10 +26,14 @@ export default async function TrainerLessonPage({ params, searchParams }: PagePr
   const canAdd = !hasStarted(lesson.startsAt) && lesson.status === "published";
   const members = canAdd ? await listMembers() : [];
   const waiting = canAdd ? await listWaitlist(lesson.id) : [];
+  // One class per day is the members' rule; a trainer may still add someone, but sees who already has a class that day.
+  const busy = !hasStarted(lesson.startsAt) && lesson.status === "published" ? await membersBusyThatDay(await getDb(), lesson.startsAt, lesson.id) : new Map<string, Date>();
+  const busyLabel = (memberId: string) => { const at = busy.get(memberId); return at ? `${dayWord(at)} saat ${formatTime(at)} dersi var` : null; };
   const inClass = new Set(roster.filter((row) => row.status === "approved" || row.status === "pending").map((row) => row.memberId));
   // Several members can be added at once; the action sends their booking ids comma-separated.
   const addedIds = typeof eklendi === "string" ? eklendi.split(",") : [];
   const added = roster.filter((row) => addedIds.includes(row.id) && row.status === "approved");
+  const addedBusy = added.filter((row) => busy.has(row.memberId));
   const removed = typeof cikarildi === "string" ? roster.find((row) => row.id === cikarildi && row.status === "cancelled") : undefined;
   const upcoming = !hasStarted(lesson.startsAt);
   // Any trainer can see a class and add or remove members; editing, cancelling and attendance stay with its own trainer.
@@ -73,9 +79,10 @@ export default async function TrainerLessonPage({ params, searchParams }: PagePr
           <p><strong>{added.length} üye derse eklendi.</strong> Uygulamayı kullananlara e-posta ve bildirim gönderildi; istersen WhatsApp&apos;tan da haber ver.</p>
           <ul className="added-list">{added.map((row) => <li key={row.id}><span>{row.memberName}</span><WhatsAppLink href={whatsappLink(row.memberPhone, whatsappMessage({ topic: "added", memberName: row.memberName, trainerName: user.name, startsAt: lesson.startsAt, siteUrl: appUrl() }))}>WhatsApp</WhatsAppLink></li>)}</ul>
         </div>}
+        {addedBusy.length > 0 && <Notice>{addedBusy.map((row) => `${row.memberName}: ${busyLabel(row.memberId)!.replace(/^./, (c) => c.toLocaleLowerCase("tr-TR"))}`).join(" · ")}. Bu ders{addedBusy.length > 1 ? "le birlikte bu üyelerin" : "le birlikte üyenin"} o gün iki dersi oldu.</Notice>}
         {fixedNotice && <Notice tone={sabit === "yok" ? "neutral" : "success"}>{fixedNotice}</Notice>}
         {removed && <Notice tone="success">{removed.memberName} dersten çıkarıldı; üyeye bildirim gitti.{removed.fixedSlotId ? " Sabit saati sonraki haftalarda devam ediyor." : ""}</Notice>}
-        {canAdd && <AddMemberForm lessonId={lesson.id} members={members.filter((member) => !inClass.has(member.id))} seatsLeft={Math.max(lesson.capacity - lesson.taken, 0)} fixedSlot={fixable ? slotLabel(slot) : null}/>}
+        {canAdd && <AddMemberForm lessonId={lesson.id} members={members.filter((member) => !inClass.has(member.id)).map((member) => ({ ...member, busy: busyLabel(member.id) }))} seatsLeft={Math.max(lesson.capacity - lesson.taken, 0)} fixedSlot={fixable ? slotLabel(slot) : null}/>}
         {duzenlendi === "1" && <Notice tone="success">Değişiklikler kaydedildi.</Notice>}
         {own && upcoming && lesson.status === "published" && <Link href={`/egitmen-paneli/dersler/${lesson.id}/duzenle`} className="see-all edit-lesson-link">Dersi düzenle<FlowlyIcon name="arrow-right" size={15}/></Link>}
         {own && upcoming && lesson.status === "published" && <CancelLessonForm lessonId={lesson.id} booked={active.length}/>}

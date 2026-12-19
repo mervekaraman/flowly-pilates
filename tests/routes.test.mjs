@@ -452,3 +452,16 @@ test("günde tek ders: eğitmen onayı, kaydırılamayan ders ve aynı güne iki
   const review = readFileSync(join(root, "scripts/review-demo.ts"), "utf8");
   assert.match(review, /dayKey\(lesson\.startsAt\) !== dayKey\(approved\.startsAt\)/, "App Store demo üyesinin iki dersi farklı günlerde olmalı");
 });
+
+test("eğitmen, o gün başka dersi olan üyeyi derse eklerken bunu görür (ekleme yine serbest)", () => {
+  const page = readFileSync(join(app, "egitmen-paneli", "dersler", "[id]", "page.tsx"), "utf8");
+  assert.match(page, /membersBusyThatDay\(await getDb\(\), lesson\.startsAt, lesson\.id\)/);
+  assert.match(page, /busy: busyLabel\(member\.id\)/, "seçim listesinde gösterilmeli");
+  assert.match(page, /addedBusy\.length > 0 && <Notice>/, "ekledikten sonra da söylenmeli");
+  const forms = readFileSync(join(root, "src/components/flowly/forms.tsx"), "utf8");
+  assert.match(forms, /\{member\.busy && <em className="add-member-busy">/);
+  assert.match(forms, /chosen\.some\(\(member\) => member\.busy\) && <Notice>/, "seçince eklemeden önce uyarmalı");
+  const actions = readFileSync(join(app, "actions", "bookings.ts"), "utf8");
+  const add = actions.slice(actions.indexOf("export async function addMemberToLesson"), actions.indexOf("export async function removeMemberFromLesson"));
+  assert.doesNotMatch(add, /sameDayBooking\(/, "eğitmenin eklemesi engellenmemeli");
+});

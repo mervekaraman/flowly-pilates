@@ -39,7 +39,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/dersler
             <h2 className="day-title">{formatDayLong(atStudioTime(selected, "12:00"))}</h2>
             {addHref && lessons.length > 0 && <Link href={addHref} className="add-lesson-link"><FlowlyIcon name="plus" size={18}/>Ders ekle</Link>}
           </div>
-          {mine && <p className="muted-note">{dayWord(mine.startsAt)} saat {formatTime(mine.startsAt)} {mine.fixedSlotId ? "sabit dersin" : "dersin"} var. Günde tek ders alabilirsin; başka bir saate geçmek istersen {mine.fixedSlotId ? "bu haftaki dersini" : "dersini"} kaydırabilirsin.</p>}
+          {mine && <p className="muted-note same-day-note">{dayWord(mine.startsAt)} saat {formatTime(mine.startsAt)} {mine.fixedSlotId ? "sabit dersin" : "dersin"} var. Günde tek ders alabilirsin; başka bir saate geçmek istersen {mine.fixedSlotId ? "bu haftaki dersini" : "dersini"} kaydırabilirsin.</p>}
           {lessons.length
             ? <div className="lesson-list">{lessons.map((lesson) => <LessonRow key={lesson.id} lesson={lesson} href={`/dersler/${lesson.id}`}/>)}</div>
             : addHref
