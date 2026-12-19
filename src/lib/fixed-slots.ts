@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { bookings, fixedSlots, lessons, waitlist } from "@/db/schema";
 import { autoBookCutoff, matchesSlot } from "@/lib/fixed-slot-rules";
+import { sameDayBooking } from "@/lib/same-day";
 import { studio } from "@/lib/studio";
 
 export type FixedFillResult = {
@@ -35,6 +36,7 @@ export async function activateFixedSlot(memberId: string, slot: { weekday: numbe
  * Runs when a trainer approves a fixed time, when new classes are published and once a day. It is
  * safe to run any number of times: a member who already has any booking row for a class (including
  * one they cancelled, or one a trainer rejected) is left alone, so cancelling a single week sticks.
+ * A member who already has another class that day is skipped too (one class per day).
  */
 export async function fillFixedSlots(scope: { slotId?: string; lessonIds?: string[] } = {}): Promise<FixedFillResult> {
   const result: FixedFillResult = { booked: [], full: [] };
@@ -60,6 +62,9 @@ export async function fillFixedSlots(scope: { slotId?: string; lessonIds?: strin
         if (!still) return null;
         const [existing] = await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.lessonId, lesson.id), eq(bookings.memberId, slot.memberId)));
         if (existing) return null;
+        // One class per day: a member who took another hour that day keeps it, and this week's fixed
+        // class is skipped (with no row left behind, so it is booked if they cancel the other one).
+        if (await sameDayBooking(tx, slot.memberId, locked.startsAt, { lock: true })) return null;
 
         const [{ taken }] = await tx.select({ taken: sql<number>`count(*)::int` }).from(bookings).where(and(eq(bookings.lessonId, lesson.id), inArray(bookings.status, ["pending", "approved"])));
         if (taken >= locked.capacity) {

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { bookings, lessons, users, waitlist } from "@/db/schema";
 import { audit } from "@/lib/audit";
+import { formatTime } from "@/lib/format";
 import { requireUser } from "@/lib/dal";
 import { isFixedSlotTime, isFixedSlotWeekday, slotOf } from "@/lib/fixed-slot-rules";
 import { activateFixedSlot, fillFixedSlots } from "@/lib/fixed-slots";
@@ -16,6 +17,7 @@ import { parseSpotifyLink } from "@/lib/spotify";
 import { notifyBookingCancelled, notifyBookingDecision, notifyBookingRequested, notifyFixedFill, notifyFixedSlotDecision, notifyMemberAdded, notifyMemberRemoved, notifySeatOpened } from "@/lib/notify";
 import { isUuid } from "@/lib/queries";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { dayWord, offerMove, sameDayBooking, sameDayMessage, sameWeekdayFixedSlot } from "@/lib/same-day";
 import { studio } from "@/lib/studio";
 
 const note = z.string().trim().max(300, { error: "Not en fazla 300 karakter olabilir." }).optional().transform((value) => value || null);
@@ -34,7 +36,7 @@ const MAX_PENDING = 5;
 const AWAITING_APPROVAL = "Üyeliğin stüdyo onayı bekliyor. Onaylandığında ders talebi gönderebilirsin.";
 
 class BookingError extends Error {
-  constructor(message: string, readonly code?: "full") {
+  constructor(message: string, readonly code?: "full" | "sameDay", readonly bookingId?: string, readonly canMove?: boolean) {
     super(message);
   }
 }
@@ -67,6 +69,13 @@ export async function requestBooking(_: FormState, formData: FormData): Promise<
       if (existing && (existing.status === "pending" || existing.status === "approved")) throw new BookingError("Bu ders için zaten bir rezervasyonun var.");
       // The trainer's "no" stands; asking again would only hold the seat and notify them again.
       if (existing?.status === "rejected") throw new BookingError("Bu ders için talebin onaylanmadı. Programdan başka bir saat seçebilirsin.");
+      // One class per day: a member who wants another hour that day moves the class they already have.
+      const other = await sameDayBooking(tx, user.id, lesson.startsAt, { lock: true });
+      if (other) {
+        const [{ held }] = await tx.select({ held: sql<number>`count(*)::int` }).from(bookings).where(and(eq(bookings.lessonId, lesson.id), inArray(bookings.status, ["pending", "approved"])));
+        const open = held < lesson.capacity;
+        throw new BookingError(sameDayMessage(other, open), "sameDay", other.id, offerMove(other, open));
+      }
       // Waiting requests hold seats, so one member cannot hold many classes at once.
       const [{ pending }] = await tx.select({ pending: sql<number>`count(*)::int` }).from(bookings).innerJoin(lessons, eq(lessons.id, bookings.lessonId))
         .where(and(eq(bookings.memberId, user.id), eq(bookings.status, "pending"), gt(lessons.startsAt, new Date())));
@@ -86,7 +95,7 @@ export async function requestBooking(_: FormState, formData: FormData): Promise<
     });
   } catch (error) {
     // Keep what the member typed, so losing the last seat does not also lose their note.
-    if (error instanceof BookingError) return { error: error.message, code: error.code, values: keepValues(formData, ["memberNote", "playlistUrl"]) };
+    if (error instanceof BookingError) return { error: error.message, code: error.code, bookingId: error.bookingId, canMove: error.canMove, values: keepValues(formData, ["memberNote", "playlistUrl"]) };
     throw error;
   }
 
@@ -155,6 +164,9 @@ export async function rescheduleBooking(_: FormState, formData: FormData): Promi
         .where(and(eq(bookings.lessonId, target.id), eq(bookings.memberId, user.id))).for("update");
       if (existing && ["pending", "approved"].includes(existing.status)) throw new BookingError("Bu ders için zaten aktif bir rezervasyonun var.");
       if (existing?.status === "rejected") throw new BookingError("Bu ders için talebin daha önce onaylanmadı. Başka bir saat seç.");
+      // Moving within the same day is fine; moving onto a day that already has another class is not.
+      const other = await sameDayBooking(tx, user.id, target.startsAt, { exceptBookingId: parsed.data.bookingId, lock: true });
+      if (other) throw new BookingError(`${dayWord(other.startsAt)} saat ${formatTime(other.startsAt)} başka bir dersin var. Günde tek ders alabilirsin; başka bir gün seç.`);
 
       await tx.update(bookings).set({ ...withdrawNote, status: "cancelled", updatedAt: new Date() }).where(eq(bookings.id, parsed.data.bookingId));
       // Moving into a class replaces waiting for it.
@@ -186,11 +198,16 @@ export async function decideBooking(_: FormState, formData: FormData): Promise<F
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
   const db = await getDb();
-  const [row] = await db.select({ status: bookings.status, startsAt: lessons.startsAt, lessonId: lessons.id }).from(bookings).innerJoin(lessons, eq(lessons.id, bookings.lessonId))
+  const [row] = await db.select({ status: bookings.status, startsAt: lessons.startsAt, lessonId: lessons.id, memberId: bookings.memberId }).from(bookings).innerJoin(lessons, eq(lessons.id, bookings.lessonId))
     .where(and(eq(bookings.id, parsed.data.bookingId), eq(lessons.trainerId, user.id))).limit(1);
   if (!row) return { error: "Talep bulunamadı." };
   if (row.status !== "pending") return { error: "Bu talep için daha önce karar verilmiş." };
   if (row.startsAt.getTime() <= Date.now()) return { error: "Ders başladığı için talep artık değiştirilemez." };
+  // One class per day: an older request (from before the rule) or a class the member was added to by hand.
+  if (parsed.data.decision === "approve") {
+    const other = await sameDayBooking(db, row.memberId, row.startsAt, { exceptBookingId: parsed.data.bookingId });
+    if (other) return { error: `Üyenin ${dayWord(other.startsAt).toLocaleLowerCase("tr-TR")} saat ${formatTime(other.startsAt)} ${other.status === "approved" ? "onaylı" : "onay bekleyen"} başka bir dersi var; günde tek ders alınabildiği için bu talep onaylanamaz. Talebi reddedebilir ya da önce diğer dersi iptal edebilirsin.` };
+  }
 
   // Still pending? The member may have withdrawn the request a moment ago.
   const decided = await db.update(bookings).set({ ...(parsed.data.decision === "reject" ? withdrawNote : {}), status: parsed.data.decision === "approve" ? "approved" : "rejected", trainerNote: parsed.data.trainerNote, decidedAt: new Date(), updatedAt: new Date() })
@@ -278,6 +295,8 @@ export async function addMemberToLesson(_: FormState, formData: FormData): Promi
   if (makeFixed && isFixedSlotWeekday(slot.weekday) && isFixedSlotTime(slot.startTime)) {
     let fixedCount = 0, later = 0, full = 0;
     for (const memberId of memberIds) {
+      // One class per day: a member who already has another weekly time that weekday is not fixed here too.
+      if (await sameWeekdayFixedSlot(db, memberId, slot.weekday, slot.startTime)) continue;
       const slotId = await activateFixedSlot(memberId, slot);
       if (!slotId) continue;
       fixedCount++;

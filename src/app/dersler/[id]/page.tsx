@@ -5,10 +5,12 @@ import { BookingRequestForm, WaitlistForm } from "@/components/flowly/forms";
 import { SeatBadge, seatsLeft } from "@/components/flowly/lessons";
 import { AppShell } from "@/components/flowly/shell";
 import { ButtonLink, InfoRow, Notice, StatusBadge, TopBar, TrainerChip, bookingTone } from "@/components/flowly/ui";
+import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/dal";
 import { bookingStatusLabels, dayKey, formatDayLong, formatTime, hasStarted, lessonLevelLabels, lessonTypeLabels } from "@/lib/format";
 import { packageNeedsAttention } from "@/lib/package-rules";
 import { getLesson, isOnWaitlist, memberPackageState, waitlistCount } from "@/lib/queries";
+import { offerMove, sameDayBooking, sameDayMessage } from "@/lib/same-day";
 import { studio } from "@/lib/studio";
 
 export const metadata = { title: "Ders detayı" };
@@ -22,6 +24,8 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   const left = seatsLeft(lesson);
   const started = hasStarted(lesson.startsAt);
   const active = lesson.myStatus === "pending" || lesson.myStatus === "approved";
+  // One class per day: another class that day means moving it here instead of booking a second one.
+  const sameDay = user?.role === "member" && !active && !started && lesson.status === "published" ? await sameDayBooking(await getDb(), user.id, lesson.startsAt, { exceptLessonId: lesson.id }) : null;
 
   let booking: React.ReactNode;
   if (lesson.status === "cancelled") booking = <Notice>Bu ders eğitmen tarafından iptal edildi.</Notice>;
@@ -30,6 +34,9 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   else if (!user) booking = <><ButtonLink href={`/giris?sonra=/dersler/${lesson.id}`}>Rezervasyon İçin Giriş Yap</ButtonLink><p className="side-switch">Hesabın yok mu? <Link href={`/uye-ol?sonra=/dersler/${lesson.id}`}>Üye ol</Link></p></>;
   else if (user.role === "trainer") booking = <Notice>Eğitmen hesabıyla rezervasyon yapılamaz. Danışan hesabıyla giriş yapmalısın.</Notice>;
   else if (user.awaitingApproval) booking = <Notice>Üyeliğin stüdyo onayı bekliyor. Eğitmen onayladığında sana haber vereceğiz; o zaman buradan talep gönderebilirsin.</Notice>;
+  else if (sameDay) booking = <><Notice>{sameDayMessage(sameDay, left > 0)}</Notice>{offerMove(sameDay, left > 0)
+    ? <ButtonLink href={`/rezervasyonlar/${sameDay.id}/degistir?ders=${lesson.id}`}>Dersimi Bu Saate Kaydır</ButtonLink>
+    : <ButtonLink href={`/rezervasyonlar/${sameDay.id}`}>Dersimi Gör</ButtonLink>}</>;
   else if (left === 0) booking = <><Notice>Bu derste yer kalmadı.</Notice><WaitlistForm lessonId={lesson.id} onList={await isOnWaitlist(lesson.id, user.id)} waiting={await waitlistCount(lesson.id)}/><Link href={`/dersler?gun=${dayKey(lesson.startsAt)}`} className="side-switch-link">Başka bir saat seç</Link></>;
   else {
     // An empty or expired package does not block the request (the trainer decides), but the member should know.

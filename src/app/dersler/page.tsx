@@ -4,9 +4,11 @@ import { DateStrip, LessonRow } from "@/components/flowly/lessons";
 import { DayMotion } from "@/components/flowly/motion";
 import { AppShell } from "@/components/flowly/shell";
 import { Brand, EmptyState, Notice, PageHeading, SeeAll } from "@/components/flowly/ui";
+import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/dal";
-import { atStudioTime, dayRange, formatDayLong, isDayKey, notBeforeNow, openDays } from "@/lib/format";
+import { atStudioTime, dayRange, formatDayLong, formatTime, isDayKey, notBeforeNow, openDays, todayKey } from "@/lib/format";
 import { lessonCountsByDay, listLessons } from "@/lib/queries";
+import { dayWord, sameDayBooking } from "@/lib/same-day";
 import { studio } from "@/lib/studio";
 
 export const metadata = { title: "Ders programı" };
@@ -19,6 +21,8 @@ export default async function SchedulePage({ searchParams }: PageProps<"/dersler
   const selected = isDayKey(requested) && days.includes(requested) ? requested : days.find((day) => counts[day]?.total) ?? days[0];
   const [start, end] = dayRange(selected);
   const lessons = await listLessons({ from: notBeforeNow(start), to: end, viewerId: user?.role === "member" ? user.id : undefined });
+  // One class per day: say so before the member opens another hour of a day they already booked.
+  const mine = user?.role === "member" ? await sameDayBooking(await getDb(), user.id, start) : null;
   const nextDay = days.slice(days.indexOf(selected) + 1).find((day) => counts[day]?.open);
   // Trainers can open a class for the day they are looking at, straight from the schedule.
   const addHref = user?.role === "trainer" ? `/egitmen-paneli/yeni-ders?gun=${selected}` : null;
@@ -35,11 +39,12 @@ export default async function SchedulePage({ searchParams }: PageProps<"/dersler
             <h2 className="day-title">{formatDayLong(atStudioTime(selected, "12:00"))}</h2>
             {addHref && lessons.length > 0 && <Link href={addHref} className="add-lesson-link"><FlowlyIcon name="plus" size={18}/>Ders ekle</Link>}
           </div>
+          {mine && <p className="muted-note">{dayWord(mine.startsAt)} saat {formatTime(mine.startsAt)} {mine.fixedSlotId ? "sabit dersin" : "dersin"} var. Günde tek ders alabilirsin; başka bir saate geçmek istersen {mine.fixedSlotId ? "bu haftaki dersini" : "dersini"} kaydırabilirsin.</p>}
           {lessons.length
             ? <div className="lesson-list">{lessons.map((lesson) => <LessonRow key={lesson.id} lesson={lesson} href={`/dersler/${lesson.id}`}/>)}</div>
             : addHref
-              ? <EmptyState icon="calendar" title="Bu gün için açık ders yok." text="Bu güne yeni bir ders saati açabilirsin." action={<Link href={addHref} className="flowly-button empty-add"><FlowlyIcon name="plus" size={20}/>Bu Güne Ders Ekle</Link>}/>
-              : <EmptyState icon="calendar" title="Bu gün için açık ders yok." text={nextDay ? "Sonraki günlerde boş yerler var." : "Yeni ders saatleri açıldığında burada görünecek."} action={nextDay ? <Link href={`/dersler?gun=${nextDay}`} className="see-all">{formatDayLong(atStudioTime(nextDay, "12:00"))}<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
+              ? <EmptyState icon="calendar" title={selected === todayKey() ? "Bugün için açık ders yok." : "Bu tarihte açık ders yok."} text="Bu güne yeni bir ders saati açabilirsin." action={<Link href={addHref} className="flowly-button empty-add"><FlowlyIcon name="plus" size={20}/>Bu Güne Ders Ekle</Link>}/>
+              : <EmptyState icon="calendar" title={selected === todayKey() ? "Bugün için açık ders yok." : "Bu tarihte açık ders yok."} text={nextDay ? "Sonraki günlerde boş yerler var." : "Yeni ders saatleri açıldığında burada görünecek."} action={nextDay ? <Link href={`/dersler?gun=${nextDay}`} className="see-all">{formatDayLong(atStudioTime(nextDay, "12:00"))}<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
         </div></DayMotion>
         <aside className="side-card how-it-works">
           <h2>Nasıl çalışır?</h2>

@@ -393,3 +393,62 @@ test("dolu derste bekleme listesi telefonda dersin günü ve saatinin hemen alt�
   assert.match(css, /\.lesson-screen section:has\(\.waitlist-form\) \.booking-card\{order:2;/, "bekleme listesi kartı detaylardan önce gelmeli");
   assert.match(css, /\.lesson-screen section:has\(\.waitlist-form\) \.summary-rows\{order:3\}/);
 });
+
+test("üye bir güne tek ders alır; o gün dersi varsa yeni talep yerine dersini kaydırır", () => {
+  const actions = readFileSync(join(app, "actions", "bookings.ts"), "utf8");
+  const rule = readFileSync(join(root, "src/lib/same-day.ts"), "utf8");
+  assert.match(rule, /if \(options\.lock\) await db\.select\(\{ id: users\.id \}\)\.from\(users\)\.where\(eq\(users\.id, memberId\)\)\.for\("no key update"\);/, "aynı anda gönderilen iki talep sırayla işlenmeli");
+  assert.match(rule, /inArray\(bookings\.status, \["pending", "approved"\]\), eq\(lessons\.status, "published"\)/, "bekleyen talep de o günü doldurur");
+  const request = actions.slice(actions.indexOf("export async function requestBooking"), actions.indexOf("export async function cancelBooking"));
+  assert.match(request, /sameDayBooking\(tx, user\.id, lesson\.startsAt, \{ lock: true \}\)/, "yeni talepte aynı gün kontrol edilmeli");
+  assert.match(request, /"sameDay", other\.id/);
+  const move = actions.slice(actions.indexOf("export async function rescheduleBooking"), actions.indexOf("export async function decideBooking"));
+  assert.match(move, /sameDayBooking\(tx, user\.id, target\.startsAt, \{ exceptBookingId: parsed\.data\.bookingId, lock: true \}\)/, "aynı gün içinde kaydırma serbest, dolu güne taşıma değil");
+  assert.match(move, /if \(other\) throw new BookingError\(`\$\{dayWord\(other\.startsAt\)\} saat/, "dolu güne taşıma reddedilmeli");
+  const page = readFileSync(join(app, "dersler", "[id]", "page.tsx"), "utf8");
+  assert.match(page, /sameDayBooking\(await getDb\(\), user\.id, lesson\.startsAt, \{ exceptLessonId: lesson\.id \}\)/);
+  assert.match(page, /degistir\?ders=\$\{lesson\.id\}/, "ders sayfası kaydırmaya o dersi seçili götürmeli");
+  const reschedule = readFileSync(join(app, "rezervasyonlar", "[id]", "degistir", "page.tsx"), "utf8");
+  assert.match(reschedule, /disabled: full \|\| busy/, "başka dersi olan günler seçilememeli");
+  const forms = readFileSync(join(root, "src/components/flowly/forms.tsx"), "utf8");
+  assert.match(forms, /state\?\.code === "sameDay"/);
+});
+
+test("sabit dersi olan gün başka saat seçen üyeye de kaydır çıkar; sabit saat o güne ikinci ders eklemez", () => {
+  const rule = readFileSync(join(root, "src/lib/same-day.ts"), "utf8");
+  assert.match(rule, /fixedSlotId: bookings\.fixedSlotId/, "sabit ders de o günü doldurur ve ayrıca tanınır");
+  assert.match(rule, /"sabit dersin" : "dersin"/);
+  assert.match(rule, /"bu haftaki dersini" : "dersini"/, "sabit derste yalnızca bu hafta kayar");
+  assert.match(rule, /return "Bugün";/, "bugün bitişik yazılır");
+  assert.doesNotMatch(rule, /Bu gün /);
+  const fill = readFileSync(join(root, "src/lib/fixed-slots.ts"), "utf8");
+  assert.match(fill, /if \(await sameDayBooking\(tx, slot\.memberId, locked\.startsAt, \{ lock: true \}\)\) return null;/, "o gün dersi olana sabit saat ikinci ders eklememeli");
+  for (const page of ["dersler/page.tsx", "takvim/page.tsx", "egitmen-paneli/takvim/page.tsx"]) {
+    assert.doesNotMatch(readFileSync(join(app, page), "utf8"), /"Bu gün /, `${page}: "Bu gün" yerine Bugün ya da Bu tarihte`);
+  }
+});
+
+test("günde tek ders: eğitmen onayı, kaydırılamayan ders ve aynı güne ikinci sabit saat", () => {
+  const actions = readFileSync(join(app, "actions", "bookings.ts"), "utf8");
+  const decide = actions.slice(actions.indexOf("export async function decideBooking"), actions.indexOf("export async function addMemberToLesson"));
+  assert.match(decide, /sameDayBooking\(db, row\.memberId, row\.startsAt, \{ exceptBookingId: parsed\.data\.bookingId \}\)/, "eskiden kalan ikinci talep onaylanmamalı");
+  assert.match(decide, /if \(other\) return \{ error:/);
+  const add = actions.slice(actions.indexOf("export async function addMemberToLesson"), actions.indexOf("export async function removeMemberFromLesson"));
+  assert.match(add, /if \(await sameWeekdayFixedSlot\(db, memberId, slot\.weekday, slot\.startTime\)\) continue;/);
+  const request = actions.slice(actions.indexOf("export async function requestBooking"), actions.indexOf("export async function cancelBooking"));
+  assert.match(request, /offerMove\(other, open\)/, "kaydırılamıyorsa kaydır butonu çıkmamalı");
+  const page = readFileSync(join(app, "dersler", "[id]", "page.tsx"), "utf8");
+  assert.match(page, /sameDayMessage\(sameDay, left > 0\)/);
+  assert.match(page, /offerMove\(sameDay, left > 0\)/);
+  const forms = readFileSync(join(root, "src/components/flowly/forms.tsx"), "utf8");
+  assert.match(forms, /state\.canMove\s*\? <ButtonLink/);
+  const fixed = readFileSync(join(app, "actions", "fixed-slots.ts"), "utf8");
+  for (const fn of ["requestFixedSlot", "decideFixedSlot", "assignFixedSlots", "requestFixedSlotChange"]) {
+    const body = fixed.slice(fixed.indexOf(`export async function ${fn}`));
+    assert.match(body.slice(0, body.indexOf("\n}\n")), /sameWeekdayFixedSlot\(db, /, `${fn}: aynı güne ikinci sabit saat engellenmeli`);
+  }
+  const members = readFileSync(join(root, "src/lib/members.ts"), "utf8");
+  assert.match(members, /const sameDay = await doubleBookedDays\(tx, memberId\);/, "birleştirmede aynı güne düşen dersler eğitmene söylenmeli");
+  const review = readFileSync(join(root, "scripts/review-demo.ts"), "utf8");
+  assert.match(review, /dayKey\(lesson\.startsAt\) !== dayKey\(approved\.startsAt\)/, "App Store demo üyesinin iki dersi farklı günlerde olmalı");
+});

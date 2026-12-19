@@ -80,10 +80,10 @@ export default async function MemberCalendarPage({ searchParams }: PageProps<"/t
                 {booking.attendance === "attended" ? <StatusBadge tone="moss" dot>Katıldın</StatusBadge> : <StatusBadge tone={bookingTone[booking.status]}>{bookingStatusLabels[booking.status]}</StatusBadge>}
                 <FlowlyIcon name="chevron-right" size={18}/>
               </Link>)}</div>
-              : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri stüdyo kapalı." : "Bu gün dersin yoktu."}/>
+              : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri stüdyo kapalı." : selected === today ? "Bugün dersin yoktu." : "Bu tarihte dersin yoktu."}/>
             : lessons.length
               ? <div className="lesson-list">{lessons.map((lesson) => <LessonRow key={lesson.id} lesson={lesson} href={`/dersler/${lesson.id}`}/>)}</div>
-              : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri stüdyo kapalı." : "Bu gün için açık ders yok."} action={!isSunday(selected) ? <Link href="/dersler" className="see-all">Ders programına git<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
+              : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri stüdyo kapalı." : selected === today ? "Bugün için açık ders yok." : "Bu tarihte açık ders yok."} action={!isSunday(selected) ? <Link href="/dersler" className="see-all">Ders programına git<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
         </div></DayMotion>
       </div>
     </section>
