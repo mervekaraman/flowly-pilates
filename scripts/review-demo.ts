@@ -14,7 +14,7 @@ import { Pool } from "pg";
 import { bookings, lessons, users } from "../src/db/schema";
 import { poolConfig } from "../src/db/pool-config";
 import { hashPassword } from "../src/lib/auth/password";
-import { addDays, atStudioTime, todayKey } from "../src/lib/format";
+import { addDays, atStudioTime, dayKey, todayKey } from "../src/lib/format";
 import { lessonDefaults } from "../src/lib/studio";
 
 const url = process.env.DATABASE_URL, base = process.env.DEMO_EMAIL_BASE, out = process.env.DEMO_OUT;
@@ -68,7 +68,9 @@ async function main() {
   }
 
   // Two requests early in the review window: the first approved, the second waiting for the trainer.
-  const [approved, waiting] = opened.slice(2, 4);
+  // On different days: a member can hold only one class per day.
+  const approved = opened[2];
+  const waiting = opened.slice(3).find((lesson) => dayKey(lesson.startsAt) !== dayKey(approved.startsAt))!;
   for (const [lesson, status] of [[approved, "approved"], [waiting, "pending"]] as const) {
     await db.insert(bookings).values({ lessonId: lesson.id, memberId, status, decidedAt: status === "approved" ? new Date() : null })
       .onConflictDoUpdate({ target: [bookings.lessonId, bookings.memberId], set: { status, decidedAt: status === "approved" ? new Date() : null, updatedAt: new Date() } });

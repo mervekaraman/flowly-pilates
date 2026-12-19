@@ -5,7 +5,7 @@ import { PackageBadge } from "@/components/flowly/packages";
 import { AppShell } from "@/components/flowly/shell";
 import { Avatar, EmptyState, Notice, SectionTitle, StatusBadge, WhatsAppLink } from "@/components/flowly/ui";
 import { requireUser } from "@/lib/dal";
-import { formatDayMonth, relativeTime, todayKey } from "@/lib/format";
+import { atStudioTime, formatDayMonth, isDayKey, relativeTime, todayKey } from "@/lib/format";
 import { formatPhone } from "@/lib/forms";
 import { packageState } from "@/lib/package-rules";
 import { listMemberOverview, listPackages } from "@/lib/queries";
@@ -21,6 +21,8 @@ export default async function MembersPage({ searchParams }: PageProps<"/egitmen-
   const members = everyone.filter((member) => !member.awaitingApproval);
   const merged = params.birlesti === "1"
     ? `Hesaplar birleştirildi: ${Number(params.rez) || 0} rezervasyon, ${Number(params.paket) || 0} paket ve ${Number(params.sabit) || 0} sabit saat üyenin hesabına taşındı.` : null;
+  // One class per day: days where the two accounts' classes now fall together, for the trainer to sort out.
+  const doubled = merged && typeof params["ayni-gun"] === "string" ? params["ayni-gun"].split(",").filter(isDayKey).map((day) => formatDayMonth(atStudioTime(day, "12:00"))) : [];
   const today = todayKey();
   const packagesOf = (memberId: string) => packages.filter((pkg) => pkg.memberId === memberId);
   const trainerFirst = user.name.split(" ")[0];
@@ -31,6 +33,7 @@ export default async function MembersPage({ searchParams }: PageProps<"/egitmen-
     <section>
       <h1>Üyeler</h1>
       {merged && <Notice tone="success">{merged}</Notice>}
+      {doubled.length > 0 && <Notice>Üyenin {doubled.join(", ")} tarihlerinde iki dersi var. Günde tek ders alınabildiği için bu günlerde derslerden birini çıkarman gerekebilir.</Notice>}
       {params.karar === "onay" && <Notice tone="success">Üye onaylandı; artık ders talebi gönderebilir. Kendisine bildirim ve e-posta gitti.</Notice>}
       {params.silindi === "1" && <Notice tone="success">Üye ve bütün kayıtları silindi.</Notice>}
       {params.karar === "ret" && <Notice tone="success">Kayıt reddedildi ve hesap silindi. Kişiye e-postayla bildirildi.</Notice>}

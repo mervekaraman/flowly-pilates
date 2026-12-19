@@ -14,6 +14,7 @@ import { activateFixedSlot, endFixedSlot, fillFixedSlots } from "@/lib/fixed-slo
 import { fieldErrors, type FormState } from "@/lib/forms";
 import { notifyFixedFill, notifyFixedSlotDecision, notifyFixedSlotEnded, notifyFixedSlotRequested, notifySeatOpened } from "@/lib/notify";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { sameWeekdayFixedSlot } from "@/lib/same-day";
 
 const slotSchema = z.object({
   weekday: z.coerce.number({ error: "Bir gün seç." }).int().refine(isFixedSlotWeekday, { error: "Pazartesi ile cumartesi arasında bir gün seç." }),
@@ -24,6 +25,9 @@ const isUniqueViolation = (error: unknown) => {
   const code = error as { code?: string; cause?: { code?: string } } | null;
   return code?.code === "23505" || code?.cause?.code === "23505";
 };
+
+const sameWeekdayError = (slot: { weekday: number; startTime: string; status: string }) =>
+  `${slotLabel(slot)} ${slot.status === "pending" ? "için bekleyen bir sabit saat talebin" : "sabit saatin"} var. Günde tek ders alınabildiği için aynı güne ikinci bir sabit saat eklenemez; saatini değiştirmek istersen mevcut sabit saatini değiştir.`;
 
 /** Member asks for a standing weekly time; a trainer approves it once. */
 export async function requestFixedSlot(_: FormState, formData: FormData): Promise<FormState> {
@@ -38,6 +42,8 @@ export async function requestFixedSlot(_: FormState, formData: FormData): Promis
   const [{ open }] = await db.select({ open: sql<number>`count(*)::int` }).from(fixedSlots)
     .where(and(eq(fixedSlots.memberId, user.id), inArray(fixedSlots.status, ["pending", "active"])));
   if (open >= MAX_FIXED_SLOTS) return { error: `En fazla ${MAX_FIXED_SLOTS} sabit saatin olabilir. Yenisini eklemek için birini kaldır.` };
+  const sameWeekday = await sameWeekdayFixedSlot(db, user.id, parsed.data.weekday, parsed.data.startTime);
+  if (sameWeekday) return { error: sameWeekdayError(sameWeekday) };
 
   let slotId: string;
   try {
@@ -59,6 +65,13 @@ export async function decideFixedSlot(_: FormState, formData: FormData): Promise
   if (!parsed.success) return { error: "Talep bulunamadı." };
 
   const db = await getDb();
+  if (parsed.data.decision === "approve") {
+    // One class per day: an older request for a second time on a weekday the member already has.
+    const [request] = await db.select({ memberId: fixedSlots.memberId, weekday: fixedSlots.weekday, startTime: fixedSlots.startTime, replacesSlotId: fixedSlots.replacesSlotId })
+      .from(fixedSlots).where(eq(fixedSlots.id, parsed.data.slotId)).limit(1);
+    const clash = request && await sameWeekdayFixedSlot(db, request.memberId, request.weekday, request.startTime, request.replacesSlotId ?? undefined);
+    if (clash && clash.id !== parsed.data.slotId) return { error: `Üyenin ${slotLabel(clash)} sabit saati var; günde tek ders alınabildiği için aynı güne ikinci sabit saat onaylanamaz. Talebi reddedebilir ya da önce diğer saati kaldırabilirsin.` };
+  }
   const decided = await db.update(fixedSlots).set({ status: parsed.data.decision === "approve" ? "active" : "rejected", decidedAt: new Date() })
     .where(and(eq(fixedSlots.id, parsed.data.slotId), eq(fixedSlots.status, "pending"))).returning({ id: fixedSlots.id, replacesSlotId: fixedSlots.replacesSlotId });
   if (!decided.length) return { error: "Bu talep az önce değişti (üye geri çekmiş olabilir). Sayfayı yenile." };
@@ -111,11 +124,17 @@ export async function assignFixedSlots(_: FormState, formData: FormData): Promis
   if (!member) return { error: "Üye bulunamadı." };
 
   const slotIds: string[] = [];
+  const skipped: string[] = [], fixedDays: string[] = [];
   for (const weekday of [...new Set(parsed.data.weekdays)]) {
+    // One class per day: a weekday that already has another time of this member's is left as it is.
+    const clash = await sameWeekdayFixedSlot(db, member.id, weekday, parsed.data.startTime);
+    if (clash) { skipped.push(slotLabel(clash)); continue; }
+    fixedDays.push(slotLabel({ weekday, startTime: parsed.data.startTime }));
     const slotId = await activateFixedSlot(member.id, { weekday, startTime: parsed.data.startTime });
     if (slotId) slotIds.push(slotId);
   }
-  if (!slotIds.length) return { ok: true, message: `${member.name} bu gün ve saatlerde zaten sabit.` };
+  const skippedNote = skipped.length ? ` ${skipped.join(", ")} sabit saati olduğu için o gün(ler)e ikinci saat eklenmedi (günde tek ders).` : "";
+  if (!slotIds.length) return fixedDays.length ? { ok: true, message: `${member.name} bu gün ve saatlerde zaten sabit.${skippedNote}` } : { error: `${member.name} için sabit saat eklenmedi.${skippedNote}` };
 
   let booked = 0, full = 0;
   for (const slotId of slotIds) {
@@ -128,8 +147,8 @@ export async function assignFixedSlots(_: FormState, formData: FormData): Promis
     });
   }
   refresh();
-  const days = parsed.data.weekdays.map((weekday) => slotLabel({ weekday, startTime: parsed.data.startTime })).join(", ");
-  return { ok: true, message: `${member.name} için ${days} sabitlendi. ${booked ? `Açık olan ${booked} derse eklendi.` : "Bu saatte henüz ders yok; ders açıldıkça otomatik eklenecek."}${full ? ` ${full} ders dolu olduğu için bekleme listesine alındı.` : ""}` };
+  const days = fixedDays.join(", ");
+  return { ok: true, message: `${member.name} için ${days} sabitlendi.${skippedNote} ${booked ? `Açık olan ${booked} derse eklendi.` : "Bu saatte henüz ders yok; ders açıldıkça otomatik eklenecek."}${full ? ` ${full} ders dolu olduğu için bekleme listesine alındı.` : ""}` };
 }
 
 /**
@@ -150,6 +169,9 @@ export async function requestFixedSlotChange(_: FormState, formData: FormData): 
   const [waiting] = await db.select({ id: fixedSlots.id }).from(fixedSlots)
     .where(and(eq(fixedSlots.replacesSlotId, current.id), eq(fixedSlots.status, "pending"))).limit(1);
   if (waiting) return { error: "Bu saat için bekleyen bir değişiklik talebin var. Önce onu geri çek." };
+  // The time being replaced does not count: moving Tuesday 08:00 to Tuesday 18:00 is fine.
+  const sameWeekday = await sameWeekdayFixedSlot(db, user.id, parsed.data.weekday, parsed.data.startTime, current.id);
+  if (sameWeekday) return { error: sameWeekdayError(sameWeekday) };
 
   let slotId: string;
   try {

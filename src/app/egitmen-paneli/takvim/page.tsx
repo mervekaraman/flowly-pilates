@@ -50,7 +50,7 @@ export default async function TrainerCalendarPage({ searchParams }: PageProps<"/
             {lesson.status === "cancelled" ? <StatusBadge tone="neutral">İptal</StatusBadge> : lesson.taken >= lesson.capacity ? <StatusBadge tone="plum">Dolu</StatusBadge> : <span/>}
             <FlowlyIcon name="chevron-right" size={18}/>
           </Link>)}</div>
-            : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri ders açılmıyor." : "Bu gün için ders yok."} action={!isSunday(selected) && selected >= today ? <Link href={`/egitmen-paneli/yeni-ders?gun=${selected}`} className="see-all">Bu güne ders aç<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
+            : <EmptyState icon="calendar" title={isSunday(selected) ? "Pazar günleri ders açılmıyor." : selected === today ? "Bugün için ders yok." : "Bu tarihte ders yok."} action={!isSunday(selected) && selected >= today ? <Link href={`/egitmen-paneli/yeni-ders?gun=${selected}`} className="see-all">Bu güne ders aç<FlowlyIcon name="arrow-right" size={15}/></Link> : undefined}/>}
         </div>
       </div>
     </section>

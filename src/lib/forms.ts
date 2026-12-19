@@ -8,7 +8,11 @@ export type FormState = {
   ok?: boolean;
   message?: string;
   /** Machine-readable reason, e.g. "full" when the last seat went to someone else. */
-  code?: "full";
+  code?: "full" | "sameDay";
+  /** With "sameDay": the member's class that day, so the form can offer to move it. */
+  bookingId?: string;
+  /** With "sameDay": whether that class can still be moved online into this one. */
+  canMove?: boolean;
 } | undefined;
 
 export function fieldErrors(error: z.ZodError): Record<string, string> {

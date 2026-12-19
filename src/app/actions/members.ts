@@ -40,7 +40,7 @@ export async function mergeMember(_: FormState, formData: FormData): Promise<For
   if ("error" in result) return { error: result.error };
   await audit(user.id, "member.merge", { type: "user", id: parsed.data.memberId }, `hesapsız üye ${parsed.data.placeholderId} birleştirildi · ${result.bookings} rezervasyon, ${result.packages} paket, ${result.fixedSlots} sabit saat`);
   // The placeholder's card disappears, so the outcome travels in the URL to a notice at the top.
-  redirect(`/egitmen-paneli/uyeler?birlesti=1&rez=${result.bookings}&paket=${result.packages}&sabit=${result.fixedSlots}`);
+  redirect(`/egitmen-paneli/uyeler?birlesti=1&rez=${result.bookings}&paket=${result.packages}&sabit=${result.fixedSlots}${result.sameDay.length ? `&ayni-gun=${result.sameDay.join(",")}` : ""}`);
 }
 
 /**

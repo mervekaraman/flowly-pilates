@@ -11,7 +11,7 @@ import { cancelLesson, createLesson, updateLesson } from "@/app/actions/lessons"
 import { addDays, atStudioTime, effortLabels } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
 import { FlowlyIcon, type FlowlyIconName } from "./icons";
-import { Notice } from "./ui";
+import { ButtonLink, Notice } from "./ui";
 
 export function SubmitButton({ children, pendingLabel = "Lütfen bekle…", variant = "primary", icon = true, name, value }: { children: React.ReactNode; pendingLabel?: string; variant?: "primary" | "outline"; icon?: boolean; name?: string; value?: string }) {
   const { pending } = useFormStatus();
@@ -145,6 +145,13 @@ export function BookingRequestForm({ lessonId }: { lessonId: string }) {
     <Notice tone="error">{state.error}</Notice>
     <WaitlistForm lessonId={lessonId} onList={false}/>
   </div>;
+  // The member already has a class that day (booked in another tab, say): offer to move that one here.
+  if (state?.code === "sameDay" && state.bookingId) return <div className="booking-form">
+    <Notice>{state.error}</Notice>
+    {state.canMove
+      ? <ButtonLink href={`/rezervasyonlar/${state.bookingId}/degistir?ders=${lessonId}`}>Dersimi Bu Saate Kaydır</ButtonLink>
+      : <ButtonLink href={`/rezervasyonlar/${state.bookingId}`}>Dersimi Gör</ButtonLink>}
+  </div>;
   return <form action={action} className="booking-form" noValidate>
     <input type="hidden" name="lessonId" value={lessonId}/>
     <FormMessage state={state}/>
@@ -226,12 +233,12 @@ export function RemoveFromLessonForm({ bookingId, memberName, fixed }: { booking
   </form>;
 }
 
-export function RescheduleForm({ bookingId, lessons }: { bookingId: string; lessons: { id: string; label: string; disabled?: boolean }[] }) {
+export function RescheduleForm({ bookingId, lessons, selected }: { bookingId: string; lessons: { id: string; label: string; disabled?: boolean }[]; selected?: string }) {
   const [state, action] = useActionState(rescheduleBooking, undefined);
   return <form action={action} className="settings-form">
     <input type="hidden" name="bookingId" value={bookingId}/>
     <FormMessage state={state}/>
-    <label className="flowly-field select-field"><span>Yeni ders</span><div><FlowlyIcon name="calendar" size={21}/><select name="lessonId" required defaultValue=""><option value="" disabled>Gün ve saat seç</option>{lessons.map((lesson) => <option key={lesson.id} value={lesson.id} disabled={lesson.disabled}>{lesson.label}</option>)}</select><FlowlyIcon name="chevron-down" size={18}/></div></label>
+    <label className="flowly-field select-field"><span>Yeni ders</span><div><FlowlyIcon name="calendar" size={21}/><select name="lessonId" required defaultValue={selected ?? ""}><option value="" disabled>Gün ve saat seç</option>{lessons.map((lesson) => <option key={lesson.id} value={lesson.id} disabled={lesson.disabled}>{lesson.label}</option>)}</select><FlowlyIcon name="chevron-down" size={18}/></div></label>
     <SubmitButton pendingLabel="Değiştiriliyor…">Değişiklik Talebi Gönder</SubmitButton>
   </form>;
 }

@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { bookings, fixedSlots, memberPackages, notifications, reviews, users, waitlist } from "@/db/schema";
 import { hashPassword } from "@/lib/auth/password";
+import { doubleBookedDays } from "@/lib/same-day";
 
 /**
  * A member the studio books for before they are in the app: name only. The e-mail is a reserved
@@ -19,7 +20,8 @@ export async function createPlaceholderMember(name: string) {
   return created;
 }
 
-export type MergeResult = { bookings: number; packages: number; fixedSlots: number };
+/** `sameDay`: upcoming days on which the member now has two classes (one from each account). */
+export type MergeResult = { bookings: number; packages: number; fixedSlots: number; sameDay: string[] };
 
 /**
  * Moves everything a placeholder holds (bookings, attendance, packages, fixed times, waitlist places,
@@ -55,6 +57,8 @@ export async function mergePlaceholder(placeholderId: string, memberId: string):
     await tx.update(reviews).set({ memberId }).where(eq(reviews.memberId, placeholderId));
     await tx.delete(notifications).where(eq(notifications.userId, placeholderId));
     await tx.delete(users).where(eq(users.id, placeholderId));
-    return { bookings: movedBookings.length, packages: movedPackages.length, fixedSlots: movedSlots.filter((slot) => slot.status === "active").length };
+    // One class per day: the trainer is told where the two accounts' classes now fall on one day.
+    const sameDay = await doubleBookedDays(tx, memberId);
+    return { bookings: movedBookings.length, packages: movedPackages.length, fixedSlots: movedSlots.filter((slot) => slot.status === "active").length, sameDay };
   });
 }

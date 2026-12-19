@@ -70,7 +70,8 @@ export async function seedDemoData(db: Db) {
     booking(at(upcoming, "18:00", 1), "selin", "pending", "Bel hassasiyetim var; kontrollü çalışmayı tercih ediyorum."),
     booking(at(upcoming, "09:00", 1), "zeynep", "pending"),
     booking(at(upcoming, "18:00", 2), "ceren", "pending", "İlk reformer dersim olacak."),
-    booking(at(upcoming, "18:00"), "derya", "approved"),
+    // Another day than her full 12:00 class: one class per day.
+    booking(at(upcoming, "09:00", 2), "derya", "approved"),
     // A beginner class that is already full.
     ...["selin", "zeynep", "ceren", "derya"].map((member) => booking(fullLesson, member, "approved")),
     // History: attended classes, most of them reviewed.
