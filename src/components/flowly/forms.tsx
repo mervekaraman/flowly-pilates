@@ -503,7 +503,8 @@ export function AttendanceToggle({ bookingId, value }: { bookingId: string; valu
   </form>;
 }
 
-type MemberOption = { id: string; name: string; phone: string | null; email: string; placeholder?: boolean };
+/** `busy`: the member already has another class that day, e.g. "Bugün saat 13:00 dersi var" (a hint; adding is still allowed). */
+type MemberOption = { id: string; name: string; phone: string | null; email: string; placeholder?: boolean; busy?: string | null };
 const fold = (value: string) => value.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
 
 /** Trainer picks one or more members (as many as the free seats) and books them into the class at once. */
@@ -537,6 +538,7 @@ export function AddMemberForm({ lessonId, members, seatsLeft, fixedSlot }: { les
       return <label key={member.id} className={`${isOn ? "is-selected" : ""}${!isOn && full ? " is-disabled" : ""}`}>
         <input type="checkbox" checked={isOn} disabled={!isOn && full} onChange={() => toggle(member.id)}/>
         <strong>{isOn && <FlowlyIcon name="check" size={16}/>}{member.name}</strong><span>{contact(member)}</span>
+        {member.busy && <em className="add-member-busy">{member.busy}</em>}
       </label>;
     })}</div> : <p className="muted-note">Bu aramayla eşleşen üye yok. Uygulamada olmayan biriyse Üyeler sayfasından hesapsız üye olarak ekleyebilirsin.</p>}
     {fixedSlot && <label className="form-row is-toggle add-member-fixed">
@@ -548,6 +550,7 @@ export function AddMemberForm({ lessonId, members, seatsLeft, fixedSlot }: { les
     {chosen.length > 0 && <ul className="add-member-chosen" aria-label="Seçilen üyeler">{chosen.map((member) => <li key={member.id}>
       <span>{member.name}</span><button type="button" onClick={() => toggle(member.id)} aria-label={`${member.name} seçimini kaldır`}><FlowlyIcon name="x" size={14}/></button>
     </li>)}</ul>}
+    {chosen.some((member) => member.busy) && <Notice>{chosen.filter((member) => member.busy).map((member) => `${member.name}: ${member.busy!.replace(/^./, (c) => c.toLocaleLowerCase("tr-TR"))}`).join(" · ")}. Üyeler günde tek ders alabiliyor; eklersen o gün iki dersi olur.</Notice>}
     <SubmitButton pendingLabel="Ekleniyor…" icon={false}>{selected.length > 1 ? `${selected.length} Üyeyi Derse Ekle` : "Derse Ekle"}</SubmitButton>
     <p className="add-member-note">Rezervasyonlar onaylı oluşur; üyelere e-posta ve bildirim gider.</p>
   </form>;

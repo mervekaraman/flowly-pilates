@@ -367,7 +367,7 @@ a.booking-list-row:hover h2{text-decoration:underline;text-underline-offset:4px}
 .avatar.is-initials{display:grid;place-items:center;background:#e4dccb;color:var(--cta);font-family:var(--display);font-weight:600;letter-spacing:.02em}
 
 /* Notices and inline feedback */
-.notice{margin:0 0 18px;padding:13px 16px;border-radius:var(--radius);background:rgba(169,190,193,.28);color:var(--ink);font-size:14px;line-height:1.45;text-align:left}
+.notice{margin:0 0 18px;padding:16px 18px;border-radius:var(--radius);background:rgba(169,190,193,.28);color:var(--ink);font-size:14px;line-height:1.55;text-align:left}
 .notice.is-success{background:rgba(95,97,45,.12);color:#3f4120}
 .notice.is-error{background:rgba(138,57,77,.1);color:var(--danger)}
 .check-error{display:block;margin:10px 0 14px;padding:8px 12px;border-radius:var(--radius);background:rgba(138,57,77,.08);color:var(--danger);font-size:13px;line-height:1.4}
@@ -883,6 +883,7 @@ dialog.push-sheet .push-sheet-later{display:block;width:100%;min-height:48px;mar
 .add-member-list input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
 .add-member-list span{color:var(--muted);font-size:13px}
 .add-member-list label:has(input:focus-visible){outline:2px solid var(--plum);outline-offset:2px}
+.add-member-list .add-member-busy{grid-column:1/-1;margin:-2px 0 2px;color:var(--plum);font-size:13px;font-style:normal;line-height:1.45}
 .add-member-note{margin:10px 0 0;color:var(--muted);font-size:13px;text-align:center}
 .add-member-count{margin:0 0 10px;color:var(--muted);font-size:13px}
 .add-member-chosen{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:0;list-style:none}
@@ -1019,6 +1020,7 @@ html,body{background:var(--ivory)}
 /* Schedule: trainers add a class for the selected day */
 .day-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 10px}
 .day-title-row .day-title{margin:0}
+.same-day-note{margin:16px 0 24px;line-height:1.6}
 .add-lesson-link{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--cta);border-radius:999px;color:var(--cta);font-size:14px;font-weight:600;white-space:nowrap;transition:background .2s,color .2s}
 .add-lesson-link:hover{background:var(--cta);color:var(--ivory)}
 .empty-state .empty-add{width:auto;display:inline-flex;min-height:50px;padding:0 22px}
@@ -1054,7 +1056,7 @@ html,body{overscroll-behavior-y:none}
 @media(min-width:640px) and (max-width:1023px){.flowly-bottom-nav{width:min(100%,720px)}}
 
 /* Notices keep clear of whatever sits above and below them. */
-.notice{margin:14px 0 18px}
+.notice{margin:20px 0 22px}
 .notice:first-child{margin-top:0}
 .settings-form .preference-row{margin-bottom:22px}
 .push-settings .push-note{margin-top:12px}

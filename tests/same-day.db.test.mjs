@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../src/db/schema.ts";
 import { addDays, atStudioTime, isSunday, todayKey } from "../src/lib/format.ts";
 import { slotOf } from "../src/lib/fixed-slot-rules.ts";
-import { canMoveOnline, dayWord, doubleBookedDays, offerMove, sameDayBooking, sameDayMessage, sameWeekdayFixedSlot } from "../src/lib/same-day.ts";
+import { canMoveOnline, dayWord, doubleBookedDays, membersBusyThatDay, offerMove, sameDayBooking, sameDayMessage, sameWeekdayFixedSlot } from "../src/lib/same-day.ts";
 
 async function setup() {
   const db = drizzle(new PGlite(), { schema });
@@ -81,4 +82,16 @@ test("aynı haftagününe ikinci sabit saat yok; birleştirmede aynı güne dü�
   assert.deepEqual(await doubleBookedDays(db, member.id), []);
   await book(await lesson(day, "19:00"), "pending");
   assert.deepEqual(await doubleBookedDays(db, member.id), [day]);
+});
+
+test("eğitmen üye eklerken, o gün başka dersi olan üyeler (bu ders hariç) işaretlenir", async () => {
+  const { db, member, day, lesson, book } = await setup();
+  const morning = await lesson(day, "10:00"), evening = await lesson(day, "19:00"), nextDay = await lesson(addDays(day, 1), "10:00");
+  assert.equal((await membersBusyThatDay(db, evening.startsAt, evening.id)).size, 0);
+  const b = await book(morning, "pending");
+  assert.equal((await membersBusyThatDay(db, evening.startsAt, evening.id)).get(member.id)?.getTime(), morning.startsAt.getTime());
+  assert.equal((await membersBusyThatDay(db, morning.startsAt, morning.id)).size, 0, "eklenen dersin kendisi sayılmaz");
+  assert.equal((await membersBusyThatDay(db, nextDay.startsAt, nextDay.id)).size, 0, "başka gün sayılmaz");
+  await db.update(schema.bookings).set({ status: "cancelled" }).where(eq(schema.bookings.id, b.id));
+  assert.equal((await membersBusyThatDay(db, evening.startsAt, evening.id)).size, 0, "iptal edilen sayılmaz");
 });
